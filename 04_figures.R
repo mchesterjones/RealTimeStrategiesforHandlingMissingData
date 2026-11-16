@@ -13,7 +13,7 @@
 #   <mechanism>_<N_val>_<measure>.svg
 #       individual panels for the main scenario (main_scenario)
 #
-# Each panel shows the mean across iterations (point), the 2.5th-97.5th
+# Each panel shows the mean across iterations (point), 95% CI from all iterations
 # percentiles across iterations (bar) and each iteration's estimate (crosses).
 # The Fully Observed model does not depend on missingness, so it is shown in
 # the lowest-missingness panel only.
@@ -60,7 +60,7 @@ make_measure_plot <- function(summary_sub, iter_sub, m, fixed_axis) {
                position = position_jitter(width = 0.0001, seed = 1)) +
     labs(x = m$title,
          y = "Proportion of rows missing",
-         colour = "Method (mean, 2.5th-97.5th percentile)") +
+         colour = "Method (mean and 95% confidence interval across 200 iterations)") +
     facet_grid(Missingness ~ ., scales = "fixed", switch = "both") +
     scale_colour_manual(values = method_colours, drop = FALSE) +
     theme_minimal() +
@@ -146,7 +146,7 @@ for (k in seq_len(nrow(scenarios))) {
         p <- make_measure_plot(summary_sub = summary_sc %>% filter(mechanism == mech),
                                iter_sub    = iter_sc    %>% filter(mechanism == mech),
                                m           = plot_measures[[measure_name]],
-                               fixed_axis  = is_main)
+                               fixed_axis  = is_main) ## Fixed but change to is_main if want to vary
         plots[[paste(mech, measure_name, sep = "_")]] <- p
 
         if (is_main) {
@@ -165,6 +165,8 @@ for (k in seq_len(nrow(scenarios))) {
                            paste0(group_name, "_N", n_label, "_Yprev", sc$Y_prev, "_patchwork"))
     ggsave(paste0(file_stub, ".pdf"), plot = fig, width = 14, height = 5 * length(mechanisms))
     ggsave(paste0(file_stub, ".svg"), plot = fig, width = 14, height = 5 * length(mechanisms))
+    ggsave(paste0(file_stub, ".png"), plot = fig, width = 14, height = 5 * length(mechanisms))
+    
     message("Saved ", basename(file_stub))
   }
 }

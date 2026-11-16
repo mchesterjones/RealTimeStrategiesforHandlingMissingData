@@ -94,8 +94,8 @@ method_labels <- c(Prediction_RI       = "Regression Imputation",
 
 mechanism_labels <- c(MCAR     = "MCAR",
                       MAR      = "MAR",
-                      MNAR     = "MNAR-WithY",
-                      MNAR_NoU = "MNAR-NoY")
+                      MNAR     = "MNAR-XY",
+                      MNAR_NoU = "MNAR-X")
 
 ################################################################################
 # Figures
