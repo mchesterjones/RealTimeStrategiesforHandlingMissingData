@@ -192,7 +192,7 @@ plot_degradation <- degradation_df_long %>%
     Measure = factor(
       Measure,
       levels = c("AUC", "Brier_scaled", "Cal_Int", "Cal_Slope"),
-      labels = c("AUC", "Scaled Brier Score",
+      labels = c("C-Statistic", "Scaled Brier Score",
                  "Calibration Intercept", "Calibration Slope")
     ),
 
