@@ -105,11 +105,80 @@ summarised_df_long <- combined_df %>%
             .groups = "drop") %>%
   mutate(Measure = factor(Measure, levels = performance_measures))
 
+
+
+################################################################################
+# 4. Calculate performance degradation on each iteration vs. fully observed 
+################################################################################
+## Degradation measures 
+degradation_measures <- c("AUC", "Brier_scaled", "Cal_Int", "Cal_Slope")
+
+# Extract fully observed comparator performance for each iteration
+    ## This code takes out the fully observed model predictions and renames each column of the measures _FO
+comparator_df <- combined_df %>%
+  filter(Model == "Predictions_CRI") %>%
+  select(mechanism, N_val, Y_prev, R_prev, iteration,
+         all_of(degradation_measures)) %>%
+  rename_with(~ paste0(.x, "_FO"), ## ADD FO to each measure name
+              all_of(degradation_measures))
+
+## Join back with the original simulation study 
+    ## This matches on iteration, mechanism, prevalence
+degradation_df <- combined_df %>%
+  left_join(
+    comparator_df,
+    by = c("mechanism", "N_val", "Y_prev", "R_prev", "iteration"),
+    relationship = "many-to-one"
+  ) %>%
+  mutate(
+    AUC_degradation       = AUC_FO - AUC,
+    Brierscaled_degradation     = Brier_scaled_FO - Brier_scaled,
+    Cal_Int_degradation   = Cal_Int_FO - Cal_Int,
+    Cal_Slope_degradation = Cal_Slope_FO - Cal_Slope
+  )
+
+## Summarise overall change in performance from fully observed vs the models 
+degradation_df_long <- degradation_df %>%
+      pivot_longer(
+  cols = ends_with("_degradation"),
+  names_to = "Measure",
+  values_to = "value"
+) %>%
+  mutate(
+    Measure = sub("_degradation$", "", Measure)
+  ) %>%
+  group_by(mechanism, N_val, Y_prev, R_prev, Model,
+           Method, Mechanism, Missingness, samplesize,
+           Prevalence, Measure) %>%
+  summarise(
+    AVG     = mean(value, na.rm = TRUE),
+    LCI     = quantile(value, 0.025, na.rm = TRUE),
+    UCI     = quantile(value, 0.975, na.rm = TRUE),
+    MCSE    = sd(value, na.rm = TRUE) / sqrt(sum(!is.na(value))),
+    MEDIAN  = median(value, na.rm = TRUE),
+    Q1      = quantile(value, 0.25, na.rm = TRUE),
+    Q3      = quantile(value, 0.75, na.rm = TRUE),
+    NACount = sum(is.na(value)),
+    n_iter  = n(),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    Measure = factor(Measure, levels = degradation_measures)
+  )
+
 ################################################################################
 # 4. Save
 ################################################################################
+
 save(combined_df,        file = file.path(summary_dir, "AllIter.Rdata"))
 save(summarised_df_long, file = file.path(summary_dir, "LongFormat.Rdata"))
 write.csv(summarised_df_long, file.path(summary_dir, "summary_long.csv"), row.names = FALSE)
+
+save(degradation_df, file = file.path(summary_dir, "Degradation_AllIter.Rdata"))
+save(degradation_df_long, file = file.path(summary_dir, "Degradation_LongFormat.Rdata"))
+
+write.csv(degradation_df_long,
+          file.path(summary_dir, "degradation_long.csv"),
+          row.names = FALSE)
 
 message("Summarised ", nrow(val_design), " scenario(s)")
