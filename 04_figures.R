@@ -33,6 +33,9 @@ dir.create(results_fig_dir, showWarnings = FALSE, recursive = TRUE)
 load(file.path(summary_dir, "AllIter.Rdata"))     # combined_df
 load(file.path(summary_dir, "LongFormat.Rdata"))  # summarised_df_long
 
+load(file.path(summary_dir, "Degradation_AllIter.Rdata"))     # combined_df
+load(file.path(summary_dir, "Degradation_LongFormat.Rdata"))  # summarised_df_long
+
 ################################################################################
 # 1. Show Fully Observed model in the lowest-missingness panel only
 ################################################################################
@@ -170,3 +173,257 @@ for (k in seq_len(nrow(scenarios))) {
     message("Saved ", basename(file_stub))
   }
 }
+
+
+################################################################################
+# 4.Create figures of performance degradation
+################################################################################
+## Create dataset for plotting from degradation
+plot_degradation <- degradation_df_long %>%
+  filter(Method != "Fully Observed") %>%
+  mutate(
+    Method = factor(
+      Method,
+      levels = rev(c("Regression Imputation",
+                     "Reference Values",
+                     "Pattern sub-model",
+                     "XGBoost"))
+    ),
+    Measure = factor(
+      Measure,
+      levels = c("AUC", "Brier_scaled", "Cal_Int", "Cal_Slope"),
+      labels = c("AUC", "Scaled Brier Score",
+                 "Calibration Intercept", "Calibration Slope")
+    ),
+
+
+    Mechanism = factor(
+      Mechanism,
+      levels = c("MCAR", "MAR", "MNAR-X", "MNAR-XY")
+    )
+  )
+
+
+### This code creates a plotting function that can be run for each prevalence/Sample size 
+plot_degradation_fnc <- function(prevalence, mechanism_value,
+                                 sample_size) {
+  
+  # Calculate common axis ranges across all four mechanisms
+  axis_ranges <- plot_degradation %>%
+    filter(Y_prev == prevalence,
+           N_val == sample_size) %>%
+    group_by(Measure) %>%
+    summarise(
+      lower = min(c(0, AVG, AVG - 1.96 * MCSE), na.rm = TRUE),
+      upper = max(c(0, AVG, AVG + 1.96 * MCSE), na.rm = TRUE),
+      .groups = "drop"
+    )
+  
+  # Plot individual missingness mechanism
+  plot_degradation %>%
+    filter(Y_prev == prevalence,
+           N_val == sample_size,
+           mechanism == mechanism_value) %>%
+    
+    ggplot(aes(x = AVG,
+               y = Method,
+               colour = Method)) +
+    
+    # Ensure consistent axis ranges across mechanisms
+    geom_blank(
+      data = axis_ranges,
+      aes(x = lower),
+      inherit.aes = FALSE
+    ) +
+    
+    geom_blank(
+      data = axis_ranges,
+      aes(x = upper),
+      inherit.aes = FALSE
+    ) +
+    
+    # Fully observed comparator reference line
+    geom_vline(
+      xintercept = 0,
+      linetype = "dashed",
+      colour = "grey40"
+    ) +
+    
+    # 95% Monte Carlo confidence intervals
+    geom_errorbar(
+      aes(xmin = AVG - 1.96 * MCSE,
+          xmax = AVG + 1.96 * MCSE),
+      orientation = "y",
+      width = 0.15,
+      linewidth = 0.6
+    ) +
+    
+    geom_point(size = 2) +
+    
+    facet_grid(
+      Missingness ~ Measure,
+      scales = "free_x"
+    ) +
+    
+    scale_colour_manual(
+      values = method_colours,
+      drop = FALSE
+    ) +
+    
+    scale_x_continuous(
+      labels = scales::label_number(accuracy = 0.001),
+      n.breaks = 4
+    ) +
+    
+    labs(
+      x = "Mean performance degradation",
+      y = NULL,
+      title = mechanism_labels[mechanism_value]
+    ) +
+    
+    theme_bw(base_size = 12) +
+    
+    theme(
+      legend.position = "none",
+      strip.background = element_rect(fill = "grey95"),
+      strip.text = element_text(face = "bold"),
+      panel.grid.minor = element_blank(),
+      panel.grid.major.y = element_blank(),
+      panel.spacing = unit(0.8, "lines"),
+      axis.text.x = element_text(angle = 45, hjust = 1),
+      plot.title = element_text(face = "bold", hjust = 0.5)
+    )
+}
+
+## Add a caption 
+degradation_caption <- paste0(
+  "Points represent mean performance degradation across each simulation ",
+  "iterations between the missing data strategy model and fully observed model",
+  " With 95% confidence intervals",
+  "Positive values indicate worse performance for AUC and scaled Brier ",
+  "score. Calibration measures represent signed differences."
+)
+
+
+##########################################################################
+# Run code to create plots and combine in patchwork
+##########################################################################
+## This next snippet of code runs through all sample sizes and mechanisms to create plots
+
+dir.create(results_fig_dir, showWarnings = FALSE, recursive = TRUE)
+
+for (sample_size in c(500, 10000, 100000)) {
+  
+  for (prevalence in c(0.01, 0.10)) {
+    
+    ##########################################################################
+    # Create individual plots per missingness mechanism
+    ##########################################################################
+    
+    p_MCAR <- plot_degradation_fnc(
+      prevalence, "MCAR", sample_size
+    )
+    
+    p_MAR <- plot_degradation_fnc(
+      prevalence, "MAR", sample_size
+    )
+    
+    p_MNARX <- plot_degradation_fnc(
+      prevalence, "MNAR_NoU", sample_size
+    )
+    
+    p_MNARXY <- plot_degradation_fnc(
+      prevalence, "MNAR", sample_size
+    )
+    
+    
+    ##########################################################################
+    # Combine plots using patchwork
+    ##########################################################################
+    
+    fig <- (
+      p_MCAR /
+        p_MAR /
+        p_MNARX /
+        p_MNARXY
+    ) +
+      plot_annotation(
+        
+        title = paste0(
+          "Outcome prevalence: ", prevalence * 100, "%"
+        ),
+        
+        subtitle = paste0(
+          "N = ",
+          format(sample_size,
+                 big.mark = ",",
+                 scientific = FALSE,
+                 trim = TRUE)
+        ),
+        
+        caption = degradation_caption,
+        
+        tag_levels = "A",
+        
+        theme = theme(
+          plot.title = element_text(
+            face = "bold",
+            size = 14
+          ),
+          plot.subtitle = element_text(size = 12),
+          plot.caption = element_text(
+            size = 10,
+            hjust = 0,
+            lineheight = 1.2
+          )
+        )
+      )
+    
+    
+    ##########################################################################
+    # Display figure
+    ##########################################################################
+    
+    print(fig)
+    
+    
+    ##########################################################################
+    # Define filename
+    ##########################################################################
+    
+    file_stub <- file.path(
+      results_fig_dir,
+      paste0(
+        "Degradation_N", sample_size,
+        "_Yprev", sprintf("%.2f", prevalence),
+        "_patchwork"
+      )
+    )
+    
+    
+    ##########################################################################
+    # Save figure in PDF, SVG and PNG formats
+    ##########################################################################
+    
+    for (ext in c("pdf", "svg", "png")) {
+      
+      ggsave(
+        filename = paste0(file_stub, ".", ext),
+        plot = fig,
+        width = 14,
+        height = 16,
+        units = "in",
+        dpi = 300
+      )
+    }
+    
+    message(
+      "Saved degradation figure: N = ", sample_size,
+      ", outcome prevalence = ", prevalence * 100, "%"
+    )
+  }
+}
+
+
+
+

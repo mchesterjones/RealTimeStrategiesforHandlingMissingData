@@ -132,7 +132,7 @@ degradation_df <- combined_df %>%
   ) %>%
   mutate(
     AUC_degradation       = AUC_FO - AUC,
-    Brierscaled_degradation     = Brier_scaled_FO - Brier_scaled,
+    Brier_scaled_degradation     = Brier_scaled_FO - Brier_scaled,
     Cal_Int_degradation   = Cal_Int_FO - Cal_Int,
     Cal_Slope_degradation = Cal_Slope_FO - Cal_Slope
   )
