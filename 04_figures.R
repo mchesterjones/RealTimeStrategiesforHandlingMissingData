@@ -250,13 +250,15 @@ plot_degradation_fnc <- function(prevalence, mechanism_value,
     ) +
     
     # 95% Monte Carlo confidence intervals
+    # Empirical 95% simulation intervals
     geom_errorbar(
-      aes(xmin = AVG - 1.96 * MCSE,
-          xmax = AVG + 1.96 * MCSE),
+      aes(xmin = LCI, xmax = UCI),
       orientation = "y",
-      width = 0.15,
+      width = 0.8,
       linewidth = 0.6
     ) +
+    
+    geom_point(size = 3) +
     
     geom_point(size = 2) +
     
@@ -361,7 +363,7 @@ for (sample_size in c(500, 10000, 100000)) {
                  trim = TRUE)
         ),
         
-        caption = degradation_caption,
+      #  caption = degradation_caption,
         
         tag_levels = "A",
         
